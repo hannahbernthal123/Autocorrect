@@ -16,6 +16,10 @@ import java.util.List;
 public class Autocorrect {
     public String[] dictionary;
     public int threshold;
+    public String[] twoGrams;
+
+    // 2D array where each cell will store an arrayList of strings grouped by their twoGrams.
+    public ArrayList<String>[][] dictionaryTwoGrams = new ArrayList[26][26];
 
 
     /**
@@ -28,6 +32,7 @@ public class Autocorrect {
          this.threshold = threshold;
     }
 
+    // Edit distance algorithm
     public int ed(String word1, String word2) {
         int[][] table = new int[word1.length() + 1][word2.length() + 1];
 
@@ -40,6 +45,7 @@ public class Autocorrect {
             table[0][i] = i;
         }
 
+        // Go through the words add to the table based on tabulation.
         for (int i = 0; i < word1.length(); i++) {
             for (int j = 0; j < word2.length(); j++) {
                 if (word1.charAt(i) == word2.charAt(j)) {
@@ -55,6 +61,35 @@ public class Autocorrect {
 
     }
 
+    public void optimization(String typed) {
+        // Array of the twoGrams of the typed word.
+        twoGrams = new String[typed.length() - 1];
+
+        // Fill in the twoGrams array.
+        for (int i = 0; i < typed.length() - 1; i += 1) {
+            twoGrams[i] = typed.substring(i, i + 2);
+        }
+
+        // Fill in 2D array with empty arraylists.
+        for (int i = 0; i < 26; i++) {
+            for (int j = 0; j < 26; j++) {
+                dictionaryTwoGrams[i][j] = new ArrayList<>();
+            }
+        }
+
+        // Fill in the 2D array with the actual words based on twoGrams.
+        for (int i = 0; i < dictionary.length; i++) {
+            String word = dictionary[i];
+            for (int j = 0; j < word.length() - 1; j++) {
+                int letterOne = word.charAt(j) - 'a';
+                int letterTwo = word.charAt(j+1) - 'a';
+                dictionaryTwoGrams[letterOne][letterTwo].add(word);
+            }
+        }
+
+    }
+
+
     /**
      * Runs a test from the tester file, AutocorrectTester.
      * @param typed The (potentially) misspelled word, provided by the user.
@@ -64,17 +99,39 @@ public class Autocorrect {
     public String[] runTest(String typed) {
         List<SDP> suggestedWords = new ArrayList<SDP>();
 
-        for (int i = 0; i < dictionary.length; i++) {
-            int ed = ed(typed, dictionary[i]);
-            if (ed <= threshold) {
-                suggestedWords.add(new SDP(ed, dictionary[i]));
+        // Fills in the 2D array from the dictionary.
+        optimization(typed);
+
+        ArrayList<String> candidates = new ArrayList<>();
+
+        // This code finds candidate words from the dictionary that contain the same twoGrams.
+        for (String twoGram : twoGrams) {
+            int a = twoGram.charAt(0) - 'a';
+            int b = twoGram.charAt(1) - 'a';
+
+            if (a >= 0 && a < 26 && b >= 0 && b < 26) {
+                for (String word : dictionaryTwoGrams[a][b]) {
+                    if (!candidates.contains(word)) {
+                        candidates.add(word);
+                    }
+                }
             }
         }
 
+        // Goes through the candidate words and runs edit distance on them.
+        for (String word : candidates) {
+            int ed = ed(typed, word);
+            if (ed <= threshold) {
+                suggestedWords.add(new SDP(ed, word));
+            }
+        }
+
+        // Sorts suggeested words first by edit distance and then alphabetically if the distances are the same.
         suggestedWords.sort(Comparator.comparing(SDP::getEd).thenComparing(SDP::getWord));
 
         String[] finWords = new String[suggestedWords.size()];
 
+        // Add the sorted list into an array and then return said array.
         for (int i = 0; i < suggestedWords.size(); i++) {
             finWords[i] = suggestedWords.get(i).getWord();
         }
